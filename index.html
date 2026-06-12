@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gasless USDC Claim</title>
+    <!-- Import Biconomy Account and Ethers via CDN for quick setup without Node.js -->
+    <script src="https://jsdelivr.net"></script>
+    <script src="https://jsdelivr.net"></script>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f5f5f7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+            text-align: center;
+            width: 85%;
+            max-width: 350px;
+        }
+        button {
+            background-color: #0071e3;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 15px;
+            transition: background-color 0.2s;
+        }
+        button:disabled {
+            background-color: #bae0ff;
+        }
+        #status {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #86868b;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Claim Your 5,000 USDC</h2>
+    <p>Fees are automatically deducted from your incoming USDC.</p>
+    
+    <!-- Step 1: User connects Trust Wallet -->
+    <button id="connectBtn">Connect Trust Wallet</button>
+    
+    <!-- Step 2: User executes the gasless claim -->
+    <button id="claimBtn" disabled>Claim Funds (Gasless)</button>
+    
+    <div id="status">Status: Disconnected</div>
+</div>
+
+<script>
+    // 🔧 CONFIGURATION SECTION - PASTE YOUR DETAILS HERE
+    const CONFIG = {
+        USDC_TOKEN_ADDRESS: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", // Base Mainnet USDC
+        YOUR_DEPLOYED_CONTRACT: "YOUR_REMIX_CONTRACT_ADDRESS_HERE", 
+        BICONOMY_PAYMASTER_KEY: "YOUR_BICONOMY_PAYMASTER_API_KEY_HERE",
+        BICONOMY_BUNDLER_URL: "YOUR_BICONOMY_BUNDLER_URL_HERE"
+    };
+
+    let smartAccountClient;
+    const connectBtn = document.getElementById("connectBtn");
+    const claimBtn = document.getElementById("claimBtn");
+    const statusDiv = document.getElementById("status");
+
+    // 1. Connect Trust Wallet on your iPhone
+    connectBtn.addEventListener("click", async () => {
+        if (!window.ethereum) {
+            statusDiv.innerText = "Please open this inside Trust Wallet DApp Browser.";
+            return;
+        }
+        
+        try {
+            statusDiv.innerText = "Connecting to Trust Wallet...";
+            
+            // Connect to the standard browser/app provider
+            const provider = new ethers.providers.Web3Provider(window.ethereum);
+            await provider.send("eth_requestAccounts", []);
+            const signer = provider.getSigner();
+
+            statusDiv.innerText = "Initializing Smart Account...";
+
+            // Create your ERC-4337 Account Abstraction Wallet linked to your Trust Wallet
+            smartAccountClient = await BiconomyAccount.createSmartAccountClient({
+                signer: signer,
+                biconomyPaymasterApiKey: CONFIG.BICONOMY_PAYMASTER_KEY,
+                bundlerUrl: CONFIG.BICONOMY_BUNDLER_URL,
+            });
+
+            statusDiv.innerText = "Wallet Connected Successfully!";
+            connectBtn.disabled = true;
+            claimBtn.disabled = false;
+        } catch (error) {
+            console.error(error);
+            statusDiv.innerText = "Connection failed: " + error.message;
+        }
+    });
+
+    // 2. Execute the Gasless Transaction
+    claimBtn.addEventListener("click", async () => {
+        try {
+            statusDiv.innerText = "Preparing transfer request...";
+
+            // The exact encoded function selector for claimFunds() we generated earlier
+            const claimTx = {
+                to: CONFIG.YOUR_DEPLOYED_CONTRACT,
+                data: "0x4296b0ee" 
+            };
+
+            statusDiv.innerText = "Please open Trust Wallet to Sign...";
+
+            // Send transaction instructing the Paymaster to charge your fee in USDC
+            const userOpResponse = await smartAccountClient.sendTransaction(claimTx, {
+                paymasterServiceData: {
+                    mode: "ERC20",
+                    feeTokenAddress: CONFIG.USDC_TOKEN_ADDRESS,
+                },
+            });
+
+            statusDiv.innerText = "Mining transaction on Base Network...";
+            const { transactionHash } = await userOpResponse.wait();
+            
+            statusDiv.innerText = "Success! Transaction Hash: " + transactionHash;
+        } catch (error) {
+            console.error(error);
+            statusDiv.innerText = "Transaction failed: " + error.message;
+        }
+    });
+</script>
+
+</body>
+</html>
